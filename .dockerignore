@@ -1,0 +1,26 @@
+# Docker does not read .gitignore: whatever is missing here can end up in an image.
+**/bin/
+**/obj/
+publish/
+.git/
+.vs/
+.claude/
+
+# Secrets
+**/appsettings.Development.json
+**/appsettings.Staging.json
+**/appsettings.Production.json
+**/*.env
+**/*.pem
+**/*.key
+**/*.pfx
+**/*.p12
+**/*.keystore
+**/*.jks
+**/*service-account*.json
+
+# Real players' data and old copies
+PROJECT-STATUS.md
+_backups/
+**/*.bak
+**/*.bak-*
