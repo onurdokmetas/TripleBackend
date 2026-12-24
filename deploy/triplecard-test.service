@@ -9,8 +9,8 @@ ExecStart=/usr/bin/dotnet /var/www/triplecard-test/TripleBackend.dll
 Restart=always
 RestartSec=5
 SyslogIdentifier=triplecard-test
-User=triplecard
-Group=triplecard
+User=triplecard-test
+Group=triplecard-test
 
 Environment=ASPNETCORE_ENVIRONMENT=Staging
 # Loopback only: nginx is the sole way in from outside.

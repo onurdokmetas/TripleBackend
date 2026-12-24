@@ -17,8 +17,8 @@ set -Eeuo pipefail
 trap '' HUP PIPE
 
 case "${1:-}" in
-  test) port=5001 ;;
-  prod) port=5000 ;;
+  test) port=5001; user=triplecard-test ;;
+  prod) port=5000; user=triplecard ;;
   *) echo "usage: triplecard-deploy test|prod < package.tar.gz" >&2; exit 2 ;;
 esac
 
@@ -73,8 +73,8 @@ size=$(stat -c %s "$work/package.tar.gz")
 
 # Unpacked as the service user, never as root; only the "new" folder is theirs.
 chmod 711 "$work"
-install -d -o triplecard -g triplecard "$work/new"
-runuser -u triplecard -- tar -xz -C "$work/new" --no-same-owner < "$work/package.tar.gz" > "$log" 2>&1 \
+install -d -o "$user" -g "$user" "$work/new"
+runuser -u "$user" -- tar -xz -C "$work/new" --no-same-owner < "$work/package.tar.gz" > "$log" 2>&1 \
   || die "cannot unpack"
 [ -z "$(find "$work/new" ! -type f ! -type d -print -quit)" ] || die "package holds links or special files"
 [ -s "$work/new/app/TripleBackend.dll" ] || die "app/TripleBackend.dll is missing"
@@ -100,14 +100,14 @@ restore=1
 say "Backup: $installed_from, $backups/db-$stamp.dump"
 
 # --- Schema, as the service's own database role and Linux user.
-if ! runuser -u triplecard -- psql -X -q -v ON_ERROR_STOP=1 -f "$work/new/migrate.sql" > "$log" 2>&1; then
+if ! runuser -u "$user" -- psql -X -q -v ON_ERROR_STOP=1 -f "$work/new/migrate.sql" > "$log" 2>&1; then
   grep -m 5 ERROR "$log" | while read -r line; do say "$line"; done || true
   die "migration"
 fi
 say "Schema: $(psql -XAtc 'select max("MigrationId") from "__EFMigrationsHistory"')"
 
 # --- Files. The per-environment settings are not in the repository, so they stay as they are.
-rsync -a --delete --chown=triplecard:triplecard --chmod=D755,F644 \
+rsync -a --delete --chown="$user:$user" --chmod=D750,F640 \
   --exclude=/.aspnet --exclude=/appsettings.Staging.json --exclude=/appsettings.Production.json \
   "$work/new/app/" "$app/"
 

@@ -23,11 +23,20 @@ SDK gerekmez; sunucuda derleme yapmıyoruz. `24.04` yerine kendi sürümünü ya
 
 ```bash
 adduser --system --group --no-create-home triplecard
+adduser --system --group --no-create-home --home /nonexistent triplecard-test
 mkdir -p /var/www/triplecard-test /var/www/triplecard-prod /etc/triplecard
-chown -R triplecard:triplecard /var/www/triplecard-test /var/www/triplecard-prod
+chown -R triplecard-test:triplecard-test /var/www/triplecard-test
+chown -R triplecard:triplecard /var/www/triplecard-prod
+chmod 750 /var/www/triplecard-test /var/www/triplecard-prod
 ```
 
 Uygulama kendi adına çalışır; root olarak servis çalıştırma.
+
+**Test ve canlı ayrı kullanıcılardır**, hem Linux'ta (`triplecard-test` / `triplecard`) hem
+PostgreSQL'de (`triplecard_test` / `triplecard`), parolaları da farklıdır. Teste CI kurulum yapar;
+orada çalışan kod canlı veritabanına ve `prod.env`'e erişememeli. Bu yüzden
+`appsettings.Production.json` test klasörüne konmaz ve iki veritabanında da
+`REVOKE ALL ON DATABASE … FROM PUBLIC` uygulanmıştır.
 
 ## 3. Canlı veritabanını aç
 
@@ -43,7 +52,8 @@ sudo -u postgres psql -c "CREATE DATABASE triplecard OWNER triplecard;"
 
 ```bash
 # /etc/triplecard/test.env ve /etc/triplecard/prod.env oluşturulduktan sonra
-chown root:triplecard /etc/triplecard/*.env
+chown root:triplecard-test /etc/triplecard/test.env
+chown root:triplecard /etc/triplecard/prod.env
 chmod 640 /etc/triplecard/*.env
 ```
 
@@ -70,7 +80,9 @@ Bu ilk kurulum içindir (servisler henüz çalışmıyor). Servis çalışırken
 Kopyalama sonrası sahipliği düzelt:
 
 ```bash
-chown -R triplecard:triplecard /var/www/triplecard-test /var/www/triplecard-prod
+chown -R triplecard-test:triplecard-test /var/www/triplecard-test
+chown -R triplecard:triplecard /var/www/triplecard-prod
+chmod 750 /var/www/triplecard-test /var/www/triplecard-prod
 ```
 
 ## 6. Veritabanı şeması
