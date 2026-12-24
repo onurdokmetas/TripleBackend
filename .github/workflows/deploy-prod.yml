@@ -1,0 +1,65 @@
+name: Deploy to production
+
+# Started by hand only. Installs the very package that CI tested and put on the test
+# environment; nothing is built here.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Full commit id to install (empty: the latest one that passed on main)"
+        required: false
+        type: string
+
+permissions:
+  actions: read
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy-prod:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: https://api.triplecard.site/health
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # Only a push run of ci.yml on main counts: its success means the tests passed and the
+      # test environment is healthy with this package. Pull request runs are never considered.
+      - name: Find the tested package
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          filter=(-f branch=main -f event=push -f status=success -f per_page=1)
+          if [ -n "$COMMIT" ]; then
+            [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a full commit id"; exit 1; }
+            filter+=(-f "head_sha=$COMMIT")
+          fi
+          read -r run sha < <(gh api -X GET "repos/$GH_REPO/actions/workflows/ci.yml/runs" "${filter[@]}" \
+            --jq '.workflow_runs[0] | select(.) | "\(.id) \(.head_sha)"') || true
+          [ -n "$run" ] || { echo "::error::No successful CI run on main for this commit"; exit 1; }
+          gh run download "$run" -n package
+          installed=$(tar -xzOf package.tar.gz app/REVISION)
+          [ "$installed" = "$sha" ] || { echo "::error::Package is $installed, expected $sha"; exit 1; }
+          echo "Installing \`$sha\` from CI run $run" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_PROD_SSH_KEY }}
+          KNOWN_HOST: api.triplecard.site ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDaNNQ11XUc3DuEzaJYMpgc1oXrbfE4ggEeUCmP/Y0bf
+        run: |
+          [ -n "$SSH_KEY" ] || { echo "::error::DEPLOY_PROD_SSH_KEY is not set"; exit 1; }
+          umask 077
+          printf '%s\n' "$SSH_KEY" > key
+          printf '%s\n' "$KNOWN_HOST" > known_hosts
+          ssh -i key -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile=known_hosts \
+            deploy-prod@api.triplecard.site deploy < package.tar.gz
+
+      - name: Check from outside
+        run: curl -fsS --retry 5 --retry-all-errors https://api.triplecard.site/health

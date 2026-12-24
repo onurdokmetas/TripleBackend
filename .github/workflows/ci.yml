@@ -50,7 +50,7 @@ jobs:
           name: package
           path: package.tar.gz
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 90
 
   # Runs no code from the repository or from NuGet: it only hands the tested package to the
   # server. The key can start /usr/local/sbin/triplecard-deploy for the test environment only.

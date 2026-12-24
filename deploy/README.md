@@ -167,7 +167,13 @@ döküm `/root/backups/cd-test/` içinde kalır (son 5 kurulum). Bu yüzden migr
   yalnız bu betiğe bağlıdır. Özel anahtar GitHub'da `test` ortamının `DEPLOY_TEST_SSH_KEY` secret'ı.
 - Kurulu commit: `/var/www/triplecard-test/REVISION`. Log: `journalctl -t triplecard-deploy`.
 
-Aşağısı elle kurulum, canlı ortam için geçerli:
+**Canlı elle başlatılır:** GitHub → Actions → "Deploy to production" → Run workflow. Testte çalışan
+paketin aynısını kurar (derleme yok); `commit` boşsa `main`'de geçen son CI çalışması. Eski bir
+commit'in tam kimliği yazılırsa o sürüme dönülür (paketler 90 gün saklanır), ama şema geri gitmez.
+Kullanıcısı `deploy-prod`, secret'ı `production` ortamında `DEPLOY_PROD_SSH_KEY`, yedekler
+`/root/backups/cd-prod/`. Bağlı oyunculara bakılmaz; bellekteki maçlar düşer.
+
+Aşağısı elle kurulum, CI kullanılamadığında:
 
 **Çalışan sürecin DLL'inin üstüne yazma.** `scp`/`cp` dosyayı yerinde değiştirir; süreç onu
 bellek eşlemiyle açık tuttuğu için `BadImageFormatException` ile çöker (31 Ekim 2026'da canlıda
