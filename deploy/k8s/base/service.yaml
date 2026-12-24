@@ -1,0 +1,14 @@
+# A fixed name and address in front of the pod, whose own address changes at every start.
+# ClusterIP: reachable from the server itself (nginx), never from the internet.
+apiVersion: v1
+kind: Service
+metadata:
+  name: triple-backend
+spec:
+  type: ClusterIP
+  selector:
+    app: triple-backend
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

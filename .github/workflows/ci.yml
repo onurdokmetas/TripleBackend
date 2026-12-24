@@ -52,6 +52,48 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  # The same source as a container image. Pull requests build and try it; only main publishes.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/onurdokmetas/triple-backend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: |
+          docker build -t "$IMAGE:$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+
+      # A wrong file name or a missing setting only shows when the container runs.
+      - name: Try the image
+        run: |
+          docker run -d --name try --read-only --tmpfs /tmp -p 8080:8080 \
+            -e Jwt__SigningKey=only-for-this-check-0123456789abcdef \
+            -e Google__ClientIds__0=check "$IMAGE:$GITHUB_SHA"
+          curl -fsS --retry 15 --retry-delay 1 --retry-all-errors http://localhost:8080/health \
+            || { docker logs try; exit 1; }
+          extra=$(docker exec try find /app -name 'appsettings.*.json' -o -name '*.env' -o -name '*.md')
+          [ -z "$extra" ] || { echo "::error::Files that must not ship: $extra"; exit 1; }
+
+      - name: Check the Kubernetes files
+        run: for e in test prod; do kubectl kustomize "deploy/k8s/$e" > /dev/null; done
+
+      - name: Publish
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$GITHUB_SHA"
+
   # Runs no code from the repository or from NuGet: it only hands the tested package to the
   # server. The key can start /usr/local/sbin/triplecard-deploy for the test environment only.
   deploy-test:

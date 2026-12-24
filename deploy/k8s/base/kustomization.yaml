@@ -1,0 +1,9 @@
+# What test and production share. Not applied on its own: use ../test or ../prod.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+  - service.yaml
+images:
+  - name: triple-backend
+    newName: ghcr.io/onurdokmetas/triple-backend

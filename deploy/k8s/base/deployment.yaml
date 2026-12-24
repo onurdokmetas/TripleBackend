@@ -1,0 +1,98 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: triple-backend
+spec:
+  # Matches, the queue and chat live in this process's memory. Two copies would each have
+  # their own, so there is one, and the old one stops before the new one starts.
+  replicas: 1
+  strategy:
+    type: Recreate
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app: triple-backend
+  template:
+    metadata:
+      labels:
+        app: triple-backend
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      # Runs to completion before the server starts; if it fails, the server does not start.
+      initContainers:
+        - name: migrate
+          image: triple-backend
+          args: ["migrate"]
+          envFrom: &env
+            - configMapRef:
+                name: triple-backend
+            - secretRef:
+                name: triple-backend
+          resources: &resources
+            requests:
+              cpu: 100m
+              memory: 200Mi
+            limits:
+              memory: 400Mi
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts: &tmp
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: api
+          image: triple-backend
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom: *env
+          resources: *resources
+          securityContext: *locked
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: play-key
+              mountPath: /etc/triplecard
+              readOnly: true
+            - name: geoip
+              mountPath: /var/lib/triplecard
+              readOnly: true
+          # Until it answers, the two probes below wait.
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          # Is the process alive? If not, restart it. Never asks the database: restarting
+          # the game would not bring a database back, but it would drop every match.
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          # Can it serve requests? If not, send it no traffic, but leave it running.
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: play-key
+          secret:
+            secretName: triple-backend-play
+            optional: true
+        - name: geoip
+          hostPath:
+            path: /var/lib/triplecard
+            type: DirectoryOrCreate

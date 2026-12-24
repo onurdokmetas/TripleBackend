@@ -195,6 +195,15 @@ namespace TripleBackend
 
             var app = builder.Build();
 
+            // "dotnet TripleBackend.dll migrate" brings the schema up to date and exits. Kubernetes
+            // runs it from the same image before the server starts.
+            if (args is ["migrate"])
+            {
+                using var scope = app.Services.CreateScope();
+                scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+                return;
+            }
+
             app.UseForwardedHeaders();
 
             // Staging is the server-side test deployment and wants the schema browsable;
@@ -216,7 +225,27 @@ namespace TripleBackend
 
             app.MapControllers();
             app.MapHub<GameHub>("/hubs/game");
+
+            // Alive: the process answers. Ready: it can also reach the database. They are apart
+            // because the first one restarts the server, and a restart drops every match.
             app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+            app.MapGet("/health/ready", async (AppDbContext db, CancellationToken aborted) =>
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(aborted);
+                timeout.CancelAfter(TimeSpan.FromSeconds(3));
+                try
+                {
+                    if (await db.Database.CanConnectAsync(timeout.Token))
+                    {
+                        return Results.Ok(new { status = "ready" });
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                }
+
+                return Results.Json(new { status = "no database" }, statusCode: 503);
+            });
 
             app.Run();
         }
