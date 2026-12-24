@@ -5,13 +5,14 @@ on:
     branches: [main]
   pull_request:
 
-# The repository is public: this job reads the code and nothing else.
+# The repository is public: jobs read the code and nothing else.
 permissions:
   contents: read
 
+# A newer push replaces a running pull request check, but never interrupts a deployment.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -32,3 +33,52 @@ jobs:
       # The tests are a console program; its exit code is the number of failures.
       - name: Test
         run: dotnet run --project TripleBackend.Tests -c Release --no-build
+
+      - name: Package
+        if: github.event_name == 'push'
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.0.10
+          dotnet publish TripleBackend -c Release --no-build -p:UseAppHost=false -o package/app
+          dotnet ef migrations script --idempotent --no-build --configuration Release \
+            --project TripleBackend -o "$PWD/package/migrate.sql"
+          echo "$GITHUB_SHA" > package/app/REVISION
+          tar -czf package.tar.gz -C package app migrate.sql
+
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
+        with:
+          name: package
+          path: package.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  # Runs no code from the repository or from NuGet: it only hands the tested package to the
+  # server. The key can start /usr/local/sbin/triplecard-deploy for the test environment only.
+  deploy-test:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: test
+      url: https://test-api.triplecard.site/health
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+
+      - name: Deploy
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_TEST_SSH_KEY }}
+          KNOWN_HOST: test-api.triplecard.site ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDaNNQ11XUc3DuEzaJYMpgc1oXrbfE4ggEeUCmP/Y0bf
+        run: |
+          [ -n "$SSH_KEY" ] || { echo "::error::DEPLOY_TEST_SSH_KEY is not set"; exit 1; }
+          umask 077
+          printf '%s\n' "$SSH_KEY" > key
+          printf '%s\n' "$KNOWN_HOST" > known_hosts
+          ssh -i key -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile=known_hosts \
+            deploy-test@test-api.triplecard.site deploy < package.tar.gz
+
+      - name: Check from outside
+        run: curl -fsS --retry 5 --retry-all-errors https://test-api.triplecard.site/health

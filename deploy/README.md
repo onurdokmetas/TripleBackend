@@ -142,6 +142,21 @@ ufw status
 
 ## 9. Güncelleme
 
+**Test ortamı otomatik:** `main`'e giden her push'ta testler geçerse GitHub Actions
+(`.github/workflows/ci.yml`) paketi sunucuya verir, oradaki `/usr/local/sbin/triplecard-deploy`
+kurar: yedek → stop → migration → kopyala → start → `/health`. Bağlı oyuncu kurulumu durdurmaz.
+Adımlardan biri başarısızsa önceki dosyalar geri konur; **şema geri alınmaz**, migration öncesi
+döküm `/root/backups/cd-test/` içinde kalır (son 5 kurulum). Bu yüzden migration'lar eski kodla da
+çalışabilmeli: kolon silmeyi, onu kullanmayan sürümden sonraya bırak.
+
+- Betiğin kaynağı `deploy/triplecard-deploy.sh`. Değişince elle kurulur, CI kendini güncelleyemez:
+  `install -o root -g root -m 755 triplecard-deploy.sh /usr/local/sbin/triplecard-deploy`
+- CI, `deploy-test` kullanıcısıyla girer; anahtarı `authorized_keys` içinde `restrict,command=…` ile
+  yalnız bu betiğe bağlıdır. Özel anahtar GitHub'da `test` ortamının `DEPLOY_TEST_SSH_KEY` secret'ı.
+- Kurulu commit: `/var/www/triplecard-test/REVISION`. Log: `journalctl -t triplecard-deploy`.
+
+Aşağısı elle kurulum, canlı ortam için geçerli:
+
 **Çalışan sürecin DLL'inin üstüne yazma.** `scp`/`cp` dosyayı yerinde değiştirir; süreç onu
 bellek eşlemiyle açık tuttuğu için `BadImageFormatException` ile çöker (31 Ekim 2026'da canlıda
 oldu). Sıra her zaman: **stop → kopyala → start**.
