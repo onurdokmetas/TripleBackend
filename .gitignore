@@ -1,0 +1,33 @@
+bin/
+obj/
+.vs/
+publish/
+
+# Contains real connection strings and signing keys. Secrets belong in
+# user-secrets locally and in /etc/triplecard/*.env on the server.
+appsettings.Development.json
+appsettings.Production.json
+appsettings.Staging.json
+deploy/*.env
+
+# Any other environment or key file. Only the *.env.example templates are tracked.
+*.env
+*.pem
+*.key
+*.pfx
+*.p12
+*.keystore
+*.jks
+*service-account*.json
+
+# Work log: holds real players' names, e-mail addresses and IPs. Stays local.
+PROJECT-STATUS.md
+
+# Hand-made copies from before git; history replaces them.
+_backups/
+*.bak
+*.bak-*
+
+# Machine-specific
+*.user
+.claude/settings.local.json

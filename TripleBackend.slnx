@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="TripleBackend/TripleBackend.csproj" />
+  <Project Path="TripleBackend.Tests/TripleBackend.Tests.csproj" />
+</Solution>

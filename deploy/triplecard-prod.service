@@ -1,0 +1,31 @@
+[Unit]
+Description=TripleCard API (production)
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+WorkingDirectory=/var/www/triplecard-prod
+ExecStart=/usr/bin/dotnet /var/www/triplecard-prod/TripleBackend.dll
+Restart=always
+RestartSec=5
+SyslogIdentifier=triplecard-prod
+User=triplecard
+Group=triplecard
+
+Environment=ASPNETCORE_ENVIRONMENT=Production
+# Loopback only: nginx is the sole way in from outside.
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5000
+Environment=DOTNET_NOLOGO=1
+
+# Secrets live here, not in appsettings, so they never travel with the build output.
+EnvironmentFile=/etc/triplecard/prod.env
+
+# Hardening: the service needs nothing outside its own directory.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/www/triplecard-prod
+
+[Install]
+WantedBy=multi-user.target
